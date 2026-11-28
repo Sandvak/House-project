@@ -5,6 +5,7 @@ import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR.parent / 'frontend'
 load_dotenv(BASE_DIR / '.env')
 
 
@@ -32,6 +33,7 @@ INSTALLED_APPS = [
     
     # Сторонние библиотеки
     'rest_framework',
+    'rest_framework.authtoken',
     'corsheaders',
     'django_filters',
     
@@ -151,7 +153,8 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 # Настройки REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
+        'rest_framework.authentication.TokenAuthentication', # Для нашей панели
+        'rest_framework.authentication.SessionAuthentication', # Для стандартной админки
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
@@ -159,3 +162,6 @@ REST_FRAMEWORK = {
 }
 
 # Пока пишем письма в консоль (терминал), а не на реальную почту
+CSRF_TRUSTED_ORIGINS = ['http://127.0.0.1:8000', 'http://localhost:8000']
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = 'Lax'

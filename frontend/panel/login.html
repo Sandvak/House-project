@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>Вход в админ-панель</title>
+    <style>
+        body { font-family: sans-serif; background: #172c28; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .login-box { background: white; padding: 30px; border-radius: 8px; width: 300px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        h2 { text-align: center; margin-bottom: 20px; }
+        input { width: 100%; padding: 10px; margin-bottom: 15px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { width: 100%; padding: 10px; background: #172c28; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background: #2a4a43; }
+        .hidden { display: none; }
+        .error { color: red; font-size: 14px; margin-bottom: 10px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="login-box">
+    <h2>Вход для команды</h2>
+    <div id="error-msg" class="error"></div>
+
+    <!-- ЭТАП 1: Логин и пароль -->
+    <form id="step1-form">
+        <input type="text" id="username" placeholder="Логин" required>
+        <input type="password" id="password" placeholder="Пароль" required>
+        <button type="submit">Войти</button>
+    </form>
+
+    <!-- ЭТАП 2: Ввод кода из письма (скрыт по умолчанию) -->
+    <form id="step2-form" class="hidden">
+        <p style="text-align:center; font-size:14px;">Код отправлен на почту</p>
+        <input type="text" id="otp-code" placeholder="6-значный код" required maxlength="6">
+        <button type="submit">Подтвердить</button>
+    </form>
+</div>
+
+<script>
+    const step1Form = document.getElementById('step1-form');
+    const step2Form = document.getElementById('step2-form');
+    const errorMsg = document.getElementById('error-msg');
+    let currentUsername = '';
+
+    // Вспомогательная функция для получения CSRF-токена
+    async function getCsrfToken() {
+        const res = await fetch('http://127.0.0.1:8000/api/auth/csrf/');
+        const data = await res.json();
+        return data.csrfToken;
+    }
+
+    // Обработка первого шага (логин/пароль)
+    step1Form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorMsg.innerText = '';
+        currentUsername = document.getElementById('username').value;
+
+        try {
+            // Получаем токен безопасности
+            const csrfToken = await getCsrfToken();
+
+            const res = await fetch('http://127.0.0.1:8000/api/auth/login/', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken // <--- ПЕРЕДАЕМ ТОКЕН БЕЗОПАСНОСТИ
+                },
+                body: JSON.stringify({
+                    username: currentUsername,
+                    password: document.getElementById('password').value
+                })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                step1Form.classList.add('hidden');
+                step2Form.classList.remove('hidden');
+            } else {
+                errorMsg.innerText = data.error || 'Ошибка входа';
+            }
+        } catch (err) {
+            errorMsg.innerText = 'Сервер недоступен';
+        }
+    });
+
+    // Обработка второго шага (код из письма)
+    step2Form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorMsg.innerText = '';
+
+        try {
+            const csrfToken = await getCsrfToken();
+
+            const res = await fetch('http://127.0.0.1:8000/api/auth/verify/', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken // <--- ПЕРЕДАЕМ ТОКЕН БЕЗОПАСНОСТИ
+                },
+                body: JSON.stringify({
+                    username: currentUsername,
+                    code: document.getElementById('otp-code').value
+                })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                localStorage.setItem('admin_token', data.token);
+                localStorage.setItem('admin_role', data.role);
+                window.location.href = 'dashboard.html';
+            } else {
+                errorMsg.innerText = data.error || 'Неверный код';
+            }
+        } catch (err) {
+            errorMsg.innerText = 'Сервер недоступен';
+        }
+    });
+</script>
+
+</body>
+</html>
