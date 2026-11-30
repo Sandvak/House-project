@@ -8,8 +8,25 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from .models import Lead, Visit
 from .serializers import LeadSerializer
+from .serializers import LeadAdminSerializer
+from rest_framework.permissions import BasePermission, IsAuthenticated
 
-# 1. Аналитика посещений
+
+
+
+from rest_framework.permissions import BasePermission, IsAuthenticated
+
+# Кастомное правило доступа к заявкам
+class IsManagerOrAdmin(BasePermission):
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+        # Пускаем только админа и менеджера (контент-менеджер сюда не пройдет)
+        return request.user.role in ['admin', 'manager']
+
+
+
+
 class VisitCreateView(APIView):
     def post(self, request):
         ip = request.META.get('REMOTE_ADDR')
@@ -36,8 +53,8 @@ class LeadCreateView(generics.CreateAPIView):
 # 4. API для АДМИНКИ (список заявок, смена статусов, встречи)
 class LeadAdminViewSet(viewsets.ModelViewSet):
     queryset = Lead.objects.all().order_by('-created_at')
-    serializer_class = LeadSerializer
-    permission_classes = [IsAuthenticated] # Пускает только с валидным токеном
+    serializer_class = LeadAdminSerializer
+    permission_classes = [IsManagerOrAdmin]
 
     @action(detail=True, methods=['post'])
     def set_meeting(self, request, pk=None):

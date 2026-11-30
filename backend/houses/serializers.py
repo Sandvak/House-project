@@ -4,41 +4,47 @@ from .models import House, HousePhoto
 class HousePhotoSerializer(serializers.ModelSerializer):
     class Meta:
         model = HousePhoto
-        fields = ['image']
+        fields = '__all__'
 
 class HouseSerializer(serializers.ModelSerializer):
-    # Переводим наши поля в те названия, которые ждет фронтендер
-    area = serializers.FloatField(source='area_house')
-    plot = serializers.FloatField(source='area_land')
-    material = serializers.CharField(source='get_house_type_display')
-    status = serializers.CharField(source='get_status_display')
+    # Поля-заглушки для вывода на фронтенд
+    area = serializers.FloatField(source='area_house', required=False)
+    plot = serializers.FloatField(source='area_land', required=False)
+    material = serializers.CharField(source='house_type', required=False)
+    status = serializers.CharField(source='get_status_display', read_only=True)
     
-    # Поля, которых у нас пока нет в БД, но они нужны фронтенду (создаем заглушки)
     district = serializers.SerializerMethodField()
-    popularity = serializers.IntegerField(default=1)
-    
-    # Картинки и галерея
+    popularity = serializers.IntegerField(default=1, required=False)
     image = serializers.SerializerMethodField()
     gallery = serializers.SerializerMethodField()
     plan = serializers.SerializerMethodField()
+    house_type_display = serializers.CharField(source='get_house_type_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
 
     class Meta:
         model = House
-        fields = [
-            'id', 'title', 'image', 'gallery', 'price', 'area', 'plot', 
-            'rooms', 'floors', 'district', 'material', 'status', 
-            'description', 'plan', 'popularity'
-        ]
+        fields = '__all__'
+
+    def create(self, validated_data):
+        # Вырезаем виртуальные поля, чтобы Django не падал
+        validated_data.pop('get_house_type_display', None)
+        validated_data.pop('get_status_display', None)
+        validated_data.pop('popularity', None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        validated_data.pop('get_house_type_display', None)
+        validated_data.pop('get_status_display', None)
+        validated_data.pop('popularity', None)
+        return super().update(instance, validated_data)
 
     def get_district(self, obj):
-        # Так как в модели пока нет района, отдаем заглушку (или можно добавить поле в модель позже)
         return "Республика Татарстан"
 
     def get_image(self, obj):
         request = self.context.get('request')
         main_photo = obj.photos.filter(is_main=True).first() or obj.photos.first()
         if main_photo and request:
-            # Возвращаем полный путь к картинке (http://127.0.0.1:8000/media/...)
             return request.build_absolute_uri(main_photo.image.url)
         return ""
 
@@ -49,5 +55,4 @@ class HouseSerializer(serializers.ModelSerializer):
         return []
 
     def get_plan(self, obj):
-        # Если планировки нет, возвращаем пустую строку
         return ""

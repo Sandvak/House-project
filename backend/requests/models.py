@@ -14,6 +14,7 @@ class Lead(models.Model):
     status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES, default='new')
     consent = models.BooleanField("Согласие", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    meeting_at = models.DateTimeField("Дата и время встречи", null=True, blank=True)
 
 class Visit(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True)

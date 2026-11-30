@@ -16,20 +16,27 @@
         .status-new { background: #ffeaa7; color: #d35400; }
         .status-in_work { background: #74b9ff; color: #0984e3; }
     </style>
+        <!-- Подключение Flatpickr (русский календарь) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ru.js"></script>
 </head>
 <body>
 
 <div class="header">
     <h1>Заявки с сайта</h1>
-    <button class="logout-btn" onclick="logout()">Выйти</button>
+    <div>
+        <a href="houses.html" id="nav-houses" style="background: #2a4a43; color: white; padding: 8px 15px; text-decoration: none; border-radius: 4px; margin-right: 10px; border: 1px solid #4a7a6b;">Дома</a>
+        <button class="logout-btn" onclick="logout()">Выйти</button>
+    </div>
 </div>
-
 <table>
     <thead>
         <tr>
             <th>ID</th>
             <th>Имя</th>
             <th>Телефон</th>
+             <th>Email</th>
             <th>Тип</th>
             <th>Дата</th>
             <th>Статус</th>
@@ -42,154 +49,149 @@
 </table>
 
 <script>
-    // Берем токен и роль из памяти браузера
     const token = localStorage.getItem('admin_token');
-    
-    // Если токена нет — выкидываем на страницу входа
-    if (!token) {
-        window.location.href = 'login.html';
+    const userRole = localStorage.getItem('admin_role'); // Получаем роль (admin, manager, content)
+
+    if (!token) window.location.href = 'login.html';
+
+    // ПРОВЕРКА ПРАВ: Скрываем кнопку "Дома", если роль не admin и не content
+    const navHouses = document.getElementById('nav-houses');
+    if (navHouses && userRole !== 'admin' && userRole !== 'content') {
+        navHouses.style.display = 'none';
     }
 
-    // Словари для перевода (на сайте показываем по-русски, а в базу улетает английский код)
     const statusNames = {
-        'new': 'Новая',
-        'in_work': 'В работе',
-        'meeting': 'Назначена встреча',
-        'rejected': 'Отказ',
-        'closed': 'Закрыта'
+        'new': 'Новая', 'in_work': 'В работе', 'meeting': 'Назначена встреча', 'rejected': 'Отказ', 'closed': 'Закрыта'
     };
-    
     const typeNames = {
-        'consult': 'Консультация',
-        'callback': 'Обратный звонок',
-        'question': 'Вопрос по объекту'
+        'consult': 'Консультация', 'callback': 'Обратный звонок', 'question': 'Вопрос по объекту'
     };
 
-    // 1. Загрузка и отрисовка таблицы
     async function loadLeads() {
         try {
             const res = await fetch('http://127.0.0.1:8000/api/admin/leads/', {
-                headers: { 'Authorization': `Token ${token}` }
+                headers: { 'Authorization': `Token ${token}` },
+                cache: 'no-store' 
             });
 
-            // Если токен устарел или неверный
-            if (res.status === 401 || res.status === 403) {
-                logout();
-                return;
-            }
+            if (res.status === 401 || res.status === 403) { logout(); return; }
 
             const data = await res.json();
             const tbody = document.getElementById('leads-table');
             tbody.innerHTML = '';
 
             if (data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7">Заявок пока нет</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8">Заявок пока нет</td></tr>';
                 return;
             }
 
             data.forEach(lead => {
                 const tr = document.createElement('tr');
                 
-                // Формируем выпадающий список статусов (значение английское, текст русский)
                 const statuses = ['new', 'in_work', 'meeting', 'rejected', 'closed'];
                 const statusOptions = statuses.map(s => 
                     `<option value="${s}" ${lead.status === s ? 'selected' : ''}>${statusNames[s]}</option>`
                 ).join('');
 
-                // Переводим тип заявки
                 const typeRu = typeNames[lead.type] || lead.type;
+                const emailText = lead.email ? lead.email : '—';
+                let dateStr = lead.created_at ? new Date(lead.created_at).toLocaleDateString('ru-RU') : '—';
 
-                // Если назначена встреча, показываем дату и время
-                const meetingText = lead.meeting_at 
-                    ? `<br><small style="color:green">Встреча: ${new Date(lead.meeting_at).toLocaleString()}</small>` 
-                    : '';
+                let meetingBlock = '';
+                if (lead.meeting_at) {
+                    const meetDate = new Date(lead.meeting_at).toLocaleString('ru-RU', {day: 'numeric', month: 'short', hour: '2-digit', minute:'2-digit'});
+                    meetingBlock = `
+                        <div style="color: green; font-weight: bold; margin-bottom: 5px;">📅 ${meetDate}</div>
+                        <button onclick="cancelMeeting(${lead.id})" style="padding: 5px; cursor:pointer; background: #ffcccc; border: 1px solid #cc0000; border-radius: 4px;">Отменить</button>
+                    `;
+                } else {
+                    meetingBlock = `
+                        <div style="display:flex; gap: 5px; align-items: center;">
+                            <input type="text" id="date-${lead.id}" class="meeting-picker" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" style="padding: 6px; border-radius: 4px; border: 1px solid #ccc; width: 150px;">
+                            <button onclick="setMeeting(${lead.id})" style="padding: 5px; cursor:pointer; border-radius: 4px;">Назначить</button>
+                        </div>
+                    `;
+                }
 
-                // Собираем строку таблицы
                 tr.innerHTML = `
                     <td>#${lead.id}</td>
                     <td>${lead.name}</td>
                     <td>${lead.phone}</td>
+                    <td>${emailText}</td>
                     <td>${typeRu}</td> 
-                    <td>${new Date(lead.created_at).toLocaleDateString()}</td>
+                    <td>${dateStr}</td>
                     <td>
-                        <select onchange="changeStatus(${lead.id}, this.value)" style="padding: 5px;">
+                        <select onchange="changeStatus(${lead.id}, this.value)" style="padding: 5px; border-radius: 4px;">
                             ${statusOptions}
                         </select>
                     </td>
-                    <td>
-                        <button onclick="setMeeting(${lead.id})" style="padding: 5px; cursor:pointer;">Назначить встречу</button>
-                        ${meetingText}
-                    </td>
+                    <td>${meetingBlock}</td>
                 `;
                 tbody.appendChild(tr);
+
+                const picker = tr.querySelector('.meeting-picker');
+                if (picker) {
+                    flatpickr(picker, {
+                        locale: "ru",
+                        enableTime: true,
+                        time_24hr: true,
+                        dateFormat: "Y-m-d\\TH:i",
+                        altInput: true,
+                        altFormat: "d.m.Y H:i",
+                        allowInput: true 
+                    });
+                }
             });
         } catch (err) {
             console.error("Ошибка:", err);
-            document.getElementById('leads-table').innerHTML = '<tr><td colspan="7" style="color:red">Ошибка загрузки</td></tr>';
         }
     }
 
-    // 2. Смена статуса заявки
     async function changeStatus(leadId, newStatus) {
         try {
             const res = await fetch(`http://127.0.0.1:8000/api/admin/leads/${leadId}/`, {
                 method: 'PATCH',
-                headers: {
-                    'Authorization': `Token ${token}`,
-                    'Content-Type': 'application/json'
-                },
+                headers: { 'Authorization': `Token ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status: newStatus })
             });
-            if (res.ok) {
-                loadLeads(); // Перезагружаем таблицу, чтобы применить изменения
-            } else {
-                alert("Не удалось изменить статус");
-            }
-        } catch (err) {
-            alert("Ошибка сети при смене статуса");
-        }
+            if (res.ok) loadLeads();
+        } catch (err) { alert("Ошибка сети"); }
     }
 
-    // 3. Назначение встречи
     async function setMeeting(leadId) {
-        const dateStr = prompt("Введите дату и время встречи (например: 2026-12-31 15:00):");
-        if (!dateStr) return;
-
-        // Преобразуем формат в понятный для Django (YYYY-MM-DDTHH:MM)
-        const formattedDate = dateStr.replace(' ', 'T');
-
+        const dateInput = document.getElementById(`date-${leadId}`);
+        const dateVal = dateInput.value; 
+        if (!dateVal) { alert("Выберите дату и время!"); return; }
         try {
             const res = await fetch(`http://127.0.0.1:8000/api/admin/leads/${leadId}/set_meeting/`, {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Token ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ meeting_at: formattedDate })
+                headers: { 'Authorization': `Token ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ meeting_at: dateVal })
             });
-            
-            if (res.ok) {
-                alert("Встреча успешно назначена!");
-                loadLeads(); // Обновляем таблицу
-            } else {
-                const errData = await res.json();
-                alert("Ошибка: " + JSON.stringify(errData));
-            }
-        } catch (err) {
-            alert("Ошибка сети при назначении встречи");
-        }
+            if (res.ok) loadLeads();
+            else alert("Ошибка при назначении.");
+        } catch (err) { alert("Ошибка сети"); }
     }
 
-    // 4. Выход
+    async function cancelMeeting(leadId) {
+        if (!confirm("Отменить встречу?")) return;
+        try {
+            const res = await fetch(`http://127.0.0.1:8000/api/admin/leads/${leadId}/`, {
+                method: 'PATCH',
+                headers: { 'Authorization': `Token ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ meeting_at: null, status: 'in_work' })
+            });
+            if (res.ok) loadLeads();
+        } catch (err) { alert("Ошибка сети"); }
+    }
+
     function logout() {
         localStorage.removeItem('admin_token');
         localStorage.removeItem('admin_role');
         window.location.href = 'login.html';
     }
 
-    // Запуск при открытии страницы
     loadLeads();
 </script>
-
 </body>
 </html>

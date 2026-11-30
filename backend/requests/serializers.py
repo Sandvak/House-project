@@ -53,3 +53,9 @@ class LeadSerializer(serializers.ModelSerializer):
         # Вырезаем токен капчи, чтобы он не мешал сохранять заявку
         validated_data.pop('recaptcha_token', None)
         return super().create(validated_data)
+
+# Простой сериализатор для админки (без проверки капчи)
+class LeadAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Lead
+        fields = '__all__'

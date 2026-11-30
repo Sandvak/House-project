@@ -247,6 +247,8 @@ document.addEventListener("DOMContentLoaded", function() {
         };
 
         const btn = form.querySelector('button[type="submit"]');
+        if (btn.disabled) return; 
+
         btn.innerText = 'Отправка...';
         btn.disabled = true;
         if(statusMessage) statusMessage.innerText = "";

@@ -1,11 +1,31 @@
 from rest_framework import viewsets
+from rest_framework.permissions import BasePermission
 from django_filters import rest_framework as filters
-from .models import House
-from .serializers import HouseSerializer
+from .models import House, HousePhoto
+from .serializers import HouseSerializer, HousePhotoSerializer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework.permissions import BasePermission
+
+class IsContentManagerOrAdmin(BasePermission):
+    def has_permission(self, request, view):
+        # Если не авторизован — запрещаем
+        if not request.user.is_authenticated:
+            return False
+        # Пускаем только админа и контент-менеджера
+        return request.user.role in ['admin', 'content']
+
+class HouseAdminViewSet(viewsets.ModelViewSet):
+    queryset = House.objects.all().order_by('-created_at')
+    serializer_class = HouseSerializer
+    permission_classes = [IsContentManagerOrAdmin] 
+
+class HousePhotoAdminViewSet(viewsets.ModelViewSet):
+    queryset = HousePhoto.objects.all()
+    serializer_class = HousePhotoSerializer
+    permission_classes = [IsContentManagerOrAdmin]
 
 class ContentAPIView(APIView):
     def get(self, request):
@@ -77,3 +97,20 @@ class ConstructorCalculateView(APIView):
             "total_price": int(total_price),
             "breakdown": breakdown
         })
+
+
+
+
+
+# --- ДОБАВЛЯЕМ В САМЫЙ КОНЕЦ ФАЙЛА ---
+class IsContentManagerOrAdmin(BasePermission):
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+        return request.user.role in ['admin', 'content']
+
+class HousePhotoAdminViewSet(viewsets.ModelViewSet):
+    queryset = HousePhoto.objects.all()
+    serializer_class = HousePhotoSerializer
+    permission_classes = [IsContentManagerOrAdmin]
+# ---------------------------------------
