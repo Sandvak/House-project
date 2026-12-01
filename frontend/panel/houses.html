@@ -95,7 +95,12 @@
         </form>
     </div>
 </div>
-
+<!-- Модальное окно просмотра дома -->
+<div id="view-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); justify-content:center; align-items:center; z-index:1000;">
+    <div id="view-modal-content" style="background:white; padding:30px; border-radius:8px; width:600px; max-width:90%; max-height:90vh; overflow-y:auto;">
+        <!-- Сюда JS вставит данные -->
+    </div>
+</div>
 <script>
     const token = localStorage.getItem('admin_token');
     const userRole = localStorage.getItem('admin_role');
@@ -107,6 +112,11 @@
     if (navLeads && userRole !== 'admin' && userRole !== 'manager') {
         navLeads.style.display = 'none';
     }
+
+    // Перевод типов домов
+    const typeNames = {
+        'brick': 'Кирпич', 'block': 'Блок', 'wood': 'Дерево', 'frame': 'Каркас'
+    };
 
     // 1. Загрузка и отрисовка домов
     async function loadHouses() {
@@ -130,21 +140,18 @@
             data.forEach(house => {
                 const card = document.createElement('div');
                 card.className = 'house-card';
-                
-                let imgUrl = 'https://via.placeholder.com/250x150?text=Нет+фото';
-                if (house.photos && house.photos.length > 0) {
-                    imgUrl = house.photos.find(p => p.is_main)?.image || house.photos[0].image;
-                    if (imgUrl && !imgUrl.startsWith('http')) imgUrl = 'http://127.0.0.1:8000' + imgUrl;
-                }
+                card.style.cursor = 'pointer'; 
+                card.onclick = () => openHouseModal(house);
 
-                // Читаем те поля, которые реально есть в базе (area, plot, material)
-                const area = house.area || house.area_house || '—';
-                const plot = house.plot || house.area_land || '—';
-                const hType = house.material || house.house_type || '—';
+                // БЕРЕМ ГОТОВУЮ ССЫЛКУ НА ФОТО ИЗ СЕРИАЛИЗАТОРА
+                let imgUrl = house.image || 'https://via.placeholder.com/250x150?text=Нет+фото';
+
+                const area = house.area_house || house.area || '—';
+                const hType = typeNames[house.house_type] || house.house_type || '—';
                 const price = house.price ? Number(house.price).toLocaleString('ru-RU') + ' ₽' : '—';
 
                 card.innerHTML = `
-                    <img src="${imgUrl}" alt="${house.title}">
+                    <img src="${imgUrl}" alt="${house.title}" style="object-fit:cover; width:100%; height:150px;">
                     <div class="house-info">
                         <h3>${house.title}</h3>
                         <p>${area} м² · ${house.rooms} комн.</p>
@@ -160,7 +167,76 @@
         }
     }
 
-    // 2. Обработка формы создания дома (с фото)
+    // 2. Открытие модального окна с подробностями
+    function openHouseModal(house) {
+        const modal = document.getElementById('view-modal');
+        const content = document.getElementById('view-modal-content');
+        
+        const area = house.area_house || house.area || '—';
+        const plot = house.area_land || house.plot || '—';
+        const hType = typeNames[house.house_type] || house.house_type || '—';
+        const price = house.price ? Number(house.price).toLocaleString('ru-RU') + ' ₽' : '—';
+
+        // Формируем галерею (используем готовый массив ссылок house.gallery)
+        let galleryHtml = '<p style="color:#888;">Фотографий нет</p>';
+        if (house.gallery && house.gallery.length > 0) {
+            galleryHtml = '<div style="display:flex; gap:10px; overflow-x:auto; padding-bottom:10px;">';
+            house.gallery.forEach(imgSrc => {
+                galleryHtml += `<img src="${imgSrc}" style="height:120px; border-radius:4px; object-fit:cover;">`;
+            });
+            galleryHtml += '</div>';
+        }
+
+        content.innerHTML = `
+            <h2>${house.title}</h2>
+            <div style="margin-bottom: 15px; font-size: 18px; font-weight: bold; color: #172c28;">${price}</div>
+            
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:15px; background:#f4f6f8; padding:15px; border-radius:8px;">
+                <div><b>Площадь дома:</b> ${area} м²</div>
+                <div><b>Участок:</b> ${plot} соток</div>
+                <div><b>Комнаты:</b> ${house.rooms}</div>
+                <div><b>Этажи:</b> ${house.floors}</div>
+                <div><b>Тип:</b> ${hType}</div>
+                <div><b>Статус:</b> ${house.status_display || house.status}</div>
+            </div>
+
+            <p><b>Описание:</b><br>${house.description || 'Описание отсутствует'}</p>
+            
+            <h4 style="margin-bottom:5px;">Фотографии:</h4>
+            ${galleryHtml}
+
+            <div style="text-align:right; margin-top:20px; border-top: 1px solid #ddd; padding-top: 15px;">
+                <button class="btn btn-red" onclick="deleteHouse(${house.id})">Удалить дом</button>
+                <button class="btn" style="background:#ccc; color:black;" onclick="document.getElementById('view-modal').style.display='none'">Закрыть</button>
+            </div>
+        `;
+
+        modal.style.display = 'flex';
+    }
+
+    // 3. Удаление дома
+    async function deleteHouse(houseId) {
+        if (!confirm("Вы уверены, что хотите удалить этот дом?")) return;
+
+        try {
+            const res = await fetch(`http://127.0.0.1:8000/api/admin/houses/${houseId}/`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Token ${token}` }
+            });
+
+            if (res.ok) {
+                alert("Дом удален.");
+                document.getElementById('view-modal').style.display = 'none';
+                loadHouses(); 
+            } else {
+                alert("Ошибка при удалении.");
+            }
+        } catch (err) {
+            alert("Ошибка сети при удалении.");
+        }
+    }
+
+    // 4. Обработка формы создания дома (с фото)
     document.getElementById('create-house-form').addEventListener('submit', async function(e) {
         e.preventDefault();
         
@@ -168,30 +244,25 @@
         submitBtn.innerText = "Сохранение...";
         submitBtn.disabled = true;
 
-        // Собираем текстовые данные (теперь из формы придут правильные name="area", "plot", "material")
         const formData = new FormData(this);
         const payload = Object.fromEntries(formData.entries());
         
-        // Удаляем файлы из payload, так как они отправятся отдельно
         delete payload.main_photo;
         delete payload.extra_photos;
-        delete payload.house_type_display; 
-        delete payload.status_display;     
+        delete payload.house_type_display;
+        delete payload.status_display;
         delete payload.popularity;
 
         payload.area = payload.area_house || payload.area;
         payload.plot = payload.area_land || payload.plot;
         payload.material = payload.house_type || payload.material;
+        
         payload.status = 'sale'; 
 
         try {
-            // ЭТАП 1: Создаем сам дом
             const res = await fetch('http://127.0.0.1:8000/api/admin/houses/', {
                 method: 'POST',
-                headers: { 
-                    'Authorization': `Token ${token}`, 
-                    'Content-Type': 'application/json' 
-                },
+                headers: { 'Authorization': `Token ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
 
@@ -201,16 +272,14 @@
             }
 
             const newHouse = await res.json();
-            const houseId = newHouse.id; // Получаем ID созданного дома
+            const houseId = newHouse.id; 
 
-            // ЭТАП 2: Загружаем главное фото
             const mainPhotoInput = document.getElementById('main-photo-input');
             if (mainPhotoInput.files.length > 0) {
                 const photoData = new FormData();
                 photoData.append('house', houseId);
                 photoData.append('image', mainPhotoInput.files[0]);
                 photoData.append('is_main', 'true');
-                
                 await fetch('http://127.0.0.1:8000/api/admin/photos/', {
                     method: 'POST',
                     headers: { 'Authorization': `Token ${token}` },
@@ -218,7 +287,6 @@
                 });
             }
 
-            // ЭТАП 3: Загружаем дополнительные фото
             const extraPhotosInput = document.getElementById('extra-photos-input');
             if (extraPhotosInput.files.length > 0) {
                 for (let i = 0; i < extraPhotosInput.files.length; i++) {
@@ -226,7 +294,6 @@
                     photoData.append('house', houseId);
                     photoData.append('image', extraPhotosInput.files[i]);
                     photoData.append('is_main', 'false');
-                    
                     await fetch('http://127.0.0.1:8000/api/admin/photos/', {
                         method: 'POST',
                         headers: { 'Authorization': `Token ${token}` },
@@ -249,14 +316,12 @@
         }
     });
 
-    // 3. Выход
     function logout() {
         localStorage.removeItem('admin_token');
         localStorage.removeItem('admin_role');
         window.location.href = 'login.html';
     }
 
-    // Запуск
     loadHouses();
 </script>
 </body>

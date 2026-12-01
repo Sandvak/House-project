@@ -4,8 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Конструктор домов | Mega House</title>
-    <!-- Подключаем твои стили (обрати внимание на ../) -->
     <link rel="stylesheet" href="../css/style.css">
+    <!-- Подключаем капчу на русском языке -->
+    <script src="https://www.google.com/recaptcha/api.js?hl=ru" async defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -15,6 +16,8 @@
           <a href="../index.html">Главная</a>
           <a href="catalog.html">Каталог</a>
           <a href="constructor.html" aria-current="page">Конструктор</a>
+          <a href="about.html">О компании</a>
+          <a href="contacts.html">Контакты</a>
         </nav>
       </div>
     </header>
@@ -74,93 +77,198 @@
                     <span id="estimate">0 ₽</span>
                 </div>
                 
-                <button class="button" style="width: 100%; margin-top: 20px;">Оставить заявку на этот проект</button>
+                <button type="button" id="calc-submit-btn" class="button" style="width: 100%; margin-top: 15px;">Оставить заявку на этот проект</button>
                 <p id="gas-note" hidden style="color: red; font-size: 14px; margin-top: 10px;">Стоимость подключения газа уточняйте у менеджера.</p>
             </div>
         </div>
     </main>
 
-    <!-- Подключаем наш JS (я вставил его прямо сюда для удобства) -->
+    <!-- МОДАЛЬНОЕ ОКНО ДЛЯ ОТПРАВКИ ЗАЯВКИ -->
+    <div id="calc-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); justify-content:center; align-items:center; z-index:1000;">
+        <div style="background:white; padding:30px; border-radius:8px; width:400px; max-width:90%;">
+            <h3 style="margin-top:0;">Оставить заявку</h3>
+            <p style="color:#555; font-size:14px; margin-bottom: 15px;">Мы сохраним ваш расчет и свяжемся с вами.</p>
+            
+            <form id="calc-form">
+                <input type="text" id="calc-name" placeholder="Ваше имя" required style="width:100%; padding:10px; margin-bottom:10px; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                
+                <input type="tel" id="calc-phone" placeholder="Телефон" required style="width:100%; padding:10px; margin-bottom:10px; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                
+                <input type="email" id="calc-email" placeholder="Email (необязательно)" style="width:100%; padding:10px; margin-bottom:15px; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                
+                <!-- БЛОК КАПЧИ (Замени ключ на свой!) -->
+                <div class="g-recaptcha" data-sitekey="6LcC5DUuAAAAAG6Ga0ik3XAFYunSvdibjkayFHo7" style="margin-bottom: 15px;"></div>
+                
+                <!-- Галочка согласия -->
+                <label style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 15px; font-size: 13px; color: #555; cursor: pointer;">
+                    <input type="checkbox" id="calc-consent" required style="margin-top: 3px;">
+                    <span>Я согласен на обработку персональных данных</span>
+                </label>
+
+                <button type="submit" class="button" style="width:100%;">Отправить</button>
+                <button type="button" onclick="document.getElementById('calc-modal').style.display='none'" style="width:100%; background:none; border:none; margin-top:10px; color:#888; cursor:pointer;">Отмена</button>
+            </form>
+        </div>
+    </div>
+
     <script>
-    (() => {
-      const form = document.getElementById('calculator');
-      const total = document.getElementById('estimate');
-      const summary = document.getElementById('project-summary');
-      const lines = document.getElementById('estimate-lines');
-      const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 });
+(() => {
+  const form = document.getElementById('calculator');
+  const total = document.getElementById('estimate');
+  const summary = document.getElementById('project-summary');
+  const lines = document.getElementById('estimate-lines');
+  const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 });
 
-      const materialMap = {
-        'Каркас': 'frame', 'Брус': 'timber', 'Газобетон': 'gas', 'Кирпич': 'brick'
-      };
-      
-      let timeoutId;
+  const materialMap = {
+    'Каркас': 'frame', 'Брус': 'timber', 'Газобетон': 'gas', 'Кирпич': 'brick'
+  };
+  
+  let timeoutId;
 
-      async function calculate() {
-        const input = new FormData(form);
-        const area = Number(input.get('area'));
-        
-        lines.replaceChildren();
-        document.getElementById('gas-note').hidden = !input.has('gas');
-        
-        if (!(area > 0)) {
-          total.textContent = 'Укажите площадь';
-          summary.textContent = '';
-          return;
-        }
+  // 1. ЛОГИКА КАЛЬКУЛЯТОРА
+  async function calculate() {
+    const input = new FormData(form);
+    const area = Number(input.get('area'));
+    
+    lines.replaceChildren();
+    document.getElementById('gas-note').hidden = !input.has('gas');
+    
+    if (!(area > 0)) {
+      total.textContent = 'Укажите площадь';
+      summary.textContent = '';
+      return;
+    }
 
-        // Получаем английский ключ материала из селекта
-        let selectedMaterial = input.get('material'); 
+    let selectedMaterial = input.get('material'); 
 
-        const data = {
-          area: area,
-          material: selectedMaterial,
-          floors: Number(input.get('floors')),
-          insulation: input.has('insulation'),
-          warm_floor: input.has('heat'),
-          electricity: input.has('electric'),
-          water: input.has('water'),
-          septic: input.has('septic')
-        };
+    const data = {
+      area: area,
+      material: selectedMaterial,
+      floors: Number(input.get('floors')),
+      insulation: input.has('insulation'),
+      warm_floor: input.has('heat'),
+      electricity: input.has('electric'),
+      water: input.has('water'),
+      septic: input.has('septic')
+    };
 
-        try {
-          const response = await fetch('http://127.0.0.1:8000/api/constructor/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data)
-          });
-          
-          const result = await response.json();
-
-          for (const item of result.breakdown) {
-            const term = document.createElement('dt');
-            const amount = document.createElement('dd');
-            term.textContent = item.label;
-            amount.textContent = money.format(item.value);
-            lines.append(term, amount);
-          }
-
-          total.textContent = money.format(result.total_price);
-          
-          const floorsText = data.floors === 1 ? ' этаж' : ' этажа';
-          // Красивое название материала
-          const matName = Object.keys(materialMap).find(key => materialMap[key] === selectedMaterial);
-          summary.textContent = [area + ' м²', matName, data.floors + floorsText].join(' · ');
-
-        } catch (error) {
-          console.error('Ошибка расчета:', error);
-          total.textContent = 'Ошибка сервера';
-        }
-      }
-
-      form.addEventListener('input', () => {
-        clearTimeout(timeoutId);
-        timeoutId = setTimeout(calculate, 300);
+    try {
+      const response = await fetch('http://127.0.0.1:8000/api/constructor/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
       });
       
-      form.addEventListener('submit', event => event.preventDefault());
+      const result = await response.json();
+
+      for (const item of result.breakdown) {
+        const term = document.createElement('dt');
+        const amount = document.createElement('dd');
+        term.textContent = item.label;
+        amount.textContent = money.format(item.value);
+        lines.append(term, amount);
+      }
+
+      total.textContent = money.format(result.total_price);
       
-      calculate(); 
-    })();
-    </script>
+      const floorsText = data.floors === 1 ? ' этаж' : ' этажа';
+      const matName = Object.keys(materialMap).find(key => materialMap[key] === selectedMaterial);
+      summary.textContent = [area + ' м²', matName, data.floors + floorsText].join(' · ');
+
+    } catch (error) {
+      console.error('Ошибка расчета:', error);
+      total.textContent = 'Ошибка сервера';
+    }
+  }
+
+  form.addEventListener('input', () => {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(calculate, 300);
+  });
+  
+  form.addEventListener('submit', event => event.preventDefault());
+  
+  calculate(); // Первый запуск
+
+  // 2. ЛОГИКА ОТПРАВКИ ЗАЯВКИ
+  document.getElementById('calc-submit-btn').addEventListener('click', function() {
+    document.getElementById('calc-modal').style.display = 'flex';
+  });
+
+  document.getElementById('calc-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    // ПРОВЕРКА ТЕЛЕФОНА
+    const phoneInput = document.getElementById('calc-phone');
+    const phoneValue = phoneInput.value.trim();
+    const digits = phoneValue.replace(/\D/g, ''); // Оставляем только цифры
+    
+    if (digits.length < 7 || digits.length > 15) {
+        alert("Пожалуйста, введите корректный номер телефона (от 7 до 15 цифр).");
+        phoneInput.focus();
+        return;
+    }
+
+    // Проверяем капчу
+    const recaptchaToken = grecaptcha.getResponse();
+    if (!recaptchaToken) {
+        alert("Пожалуйста, подтвердите, что вы не робот (поставьте галочку).");
+        return;
+    }
+
+    // Проверяем галочку согласия
+    const consentChecked = document.getElementById('calc-consent').checked;
+    if (!consentChecked) {
+        alert("Необходимо согласие на обработку персональных данных.");
+        return;
+    }
+
+    const btn = this.querySelector('button[type="submit"]');
+    const originalText = btn.innerText;
+    btn.innerText = "Отправка...";
+    btn.disabled = true;
+
+    // Формируем комментарий для менеджера
+    const summaryText = document.getElementById('project-summary').innerText;
+    const priceText = document.getElementById('estimate').innerText;
+    const comment = `Расчет из конструктора: ${summaryText}. Итоговая стоимость: ${priceText}`;
+
+    try {
+      const payload = {
+        name: document.getElementById('calc-name').value,
+        phone: phoneValue, // Отправляем проверенный телефон
+        email: document.getElementById('calc-email').value,
+        comment: comment,
+        type: "consult",
+        consent: true,
+        recaptcha_token: recaptchaToken
+      };
+
+      const res = await fetch('http://127.0.0.1:8000/api/leads/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        alert("Спасибо! Ваша заявка с расчетом отправлена менеджеру.");
+        document.getElementById('calc-modal').style.display = 'none';
+        this.reset();
+        grecaptcha.reset(); // Сбрасываем капчу
+      } else {
+        const err = await res.json();
+        alert("Ошибка при отправке. Пожалуйста, попробуйте позже.");
+        grecaptcha.reset();
+        console.error(err);
+      }
+    } catch (err) {
+      alert("Ошибка сети. Проверьте интернет.");
+    } finally {
+      btn.innerText = originalText;
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
 </body>
 </html>

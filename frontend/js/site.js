@@ -89,7 +89,7 @@ for (const form of document.querySelectorAll('.lead-form')) {
       }
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Не удалось сохранить заявку.');
-      status.textContent = 'Спасибо! Учебная заявка сохранена. Она доступна команде в разделе «Заявки».';
+      status.textContent = 'Спасибо! Заявка сохранена. Мы вам перезвоним!';
       form.reset();
     } catch (error) {
       status.textContent = error.message || 'Сервер недоступен. Попробуйте ещё раз.';
