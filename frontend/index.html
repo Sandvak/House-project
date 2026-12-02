@@ -13,6 +13,22 @@
     <script defer src="js/houses.js"></script>
     <script defer src="js/site.js"></script>
     <script src="https://www.google.com/recaptcha/api.js?hl=ru" async defer></script>
+        <!-- Микроразметка Schema.org (Организация) -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "RealEstateAgent",
+      "name": "Mega House",
+      "description": "Каталог загородных домов Татарстана. Выберите готовый дом или рассчитайте стоимость своего проекта.",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Казань",
+        "addressRegion": "Республика Татарстан"
+      },
+      "telephone": "+7-999-123-45-67",
+      "priceRange": "3000000 - 15000000 RUB"
+    }
+    </script>
   </head>
   <body>
     <a class="skip" href="#main">К содержанию</a>
@@ -161,7 +177,7 @@
             <input type="text" name="website" tabindex="-1" hidden autocomplete="off">
             <label class="check">
               <input type="checkbox" name="agree" required>
-              <span>Я принимаю <a href="page/consent.html">условия обработки данных</a>
+              <span>Я принимаю <a href="page/consent.html" target="_blank">условия обработки данных</a>
               </span>
             </label>
             <div class="g-recaptcha" data-sitekey="6LcC5DUuAAAAAG6Ga0ik3XAFYunSvdibjkayFHo7" style="margin-bottom: 15px;"></div>

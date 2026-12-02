@@ -26,8 +26,10 @@
 <div class="header">
     <h1>Заявки с сайта</h1>
     <div>
-        <a href="houses.html" id="nav-houses" style="background: #2a4a43; color: white; padding: 8px 15px; text-decoration: none; border-radius: 4px; margin-right: 10px; border: 1px solid #4a7a6b;">Дома</a>
-        <button class="logout-btn" onclick="logout()">Выйти</button>
+        <button onclick="exportToExcel()" class="btn" style="background: #27ae60; margin-right: 10px;">Скачать в Excel</button>
+        <a href="admin_panel.html" id="nav-admin" style="background: #3498db; color: white; padding: 8px 15px; text-decoration: none; border-radius: 4px; margin-right: 10px; display:none;">Админ-панель</a>
+        <a href="houses.html" id="nav-houses" style="background: #2a4a43; color: white; padding: 8px 15px; text-decoration: none; border-radius: 4px; margin-right: 10px;">Дома</a>
+        <button class="btn btn-red" onclick="logout()">Выйти</button>
     </div>
 </div>
 <table>
@@ -57,6 +59,7 @@
         </div>
     </div>
 </div>
+
 <script>
     const token = localStorage.getItem('admin_token');
     const userRole = localStorage.getItem('admin_role');
@@ -64,9 +67,9 @@
     if (!token) window.location.href = 'login.html';
 
     // ПРОВЕРКА ПРАВ: Скрываем кнопку "Дома", если роль не admin и не content
-    const navHouses = document.getElementById('nav-houses');
-    if (navHouses && userRole !== 'admin' && userRole !== 'content') {
-        navHouses.style.display = 'none';
+    const navAdmin = document.getElementById('nav-admin');
+    if (navAdmin && userRole === 'admin') {
+        navAdmin.style.display = 'inline-block';
     }
 
     const statusNames = {
@@ -75,7 +78,37 @@
     const typeNames = {
         'consult': 'Консультация', 'callback': 'Обратный звонок', 'question': 'Вопрос по объекту'
     };
+        // Функция скачивания CSV
+    async function exportToExcel() {
+        try {
+            // Делаем запрос к нашему API
+            const res = await fetch('http://127.0.0.1:8000/api/admin/export-csv/', {
+                headers: { 'Authorization': `Token ${token}` }
+            });
 
+            if (!res.ok) throw new Error("Ошибка сервера");
+
+            // Получаем файл как "каплю" (blob)
+            const blob = await res.blob();
+            
+            // Создаем невидимую ссылку для скачивания
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Заявки_${new Date().toLocaleDateString('ru-RU')}.csv`;
+            
+            // Кликаем по ней и удаляем
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            
+        } catch (err) {
+            console.error(err);
+            alert("Не удалось скачать файл.");
+        }
+    }
+    
     async function loadLeads() {
         try {
             const res = await fetch('http://127.0.0.1:8000/api/admin/leads/', {

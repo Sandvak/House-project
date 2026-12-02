@@ -32,6 +32,7 @@
     <h1>Редактор домов</h1>
     <div>
         <a href="dashboard.html" id="nav-leads" class="btn">К заявкам</a>
+        <a href="admin_panel.html" id="nav-admin" style="background: #3498db; color: white; padding: 8px 15px; text-decoration: none; border-radius: 4px; margin-right: 10px; display:none;">Админ-панель</a>
         <button class="btn btn-red" onclick="logout()">Выйти</button>
     </div>
 </div>
@@ -101,6 +102,7 @@
         <!-- Сюда JS вставит данные -->
     </div>
 </div>
+
 <script>
     const token = localStorage.getItem('admin_token');
     const userRole = localStorage.getItem('admin_role');
@@ -243,6 +245,11 @@
         const submitBtn = this.querySelector('button[type="submit"]');
         submitBtn.innerText = "Сохранение...";
         submitBtn.disabled = true;
+
+        const navAdmin = document.getElementById('nav-admin');
+        if (navAdmin && userRole !== 'admin') {
+            navAdmin.style.display = 'none';
+        }
 
         const formData = new FormData(this);
         const payload = Object.fromEntries(formData.entries());

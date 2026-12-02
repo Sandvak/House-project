@@ -8,8 +8,50 @@ from rest_framework.authtoken.models import Token
 from django.conf import settings
 from django.middleware.csrf import get_token
 from django.http import JsonResponse
+from rest_framework.permissions import IsAdminUser
+from django.contrib.auth import get_user_model
+from rest_framework.permissions import IsAdminUser
+from django.contrib.auth import get_user_model
 
 User = get_user_model()
+
+# Класс для получения списка всех пользователей
+class UserListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        # Получаем всех пользователей и отдаем нужные поля
+        users = User.objects.all().values('id', 'username', 'email', 'role')
+        return Response(users)
+
+class UserDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, pk):
+        try:
+            user = User.objects.get(pk=pk)
+        except User.DoesNotExist:
+            return Response({"error": "Пользователь не найден"}, status=status.HTTP_404_NOT_FOUND)
+
+        # Меняем email, если он передан
+        email = request.data.get('email')
+        if email is not None:
+            user.email = email
+
+        # Меняем роль, если передана
+        role = request.data.get('role')
+        if role is not None:
+            user.role = role
+
+        # Меняем пароль, если передан
+        password = request.data.get('password')
+        if password:
+            if len(password) < 6:
+                return Response({"error": "Пароль должен быть не менее 6 символов"}, status=status.HTTP_400_BAD_REQUEST)
+            user.set_password(password) # Хешируем пароль
+
+        user.save()
+        return Response({"message": "Пользователь успешно обновлен"})
 
 # ЭТАП 1: Проверка пароля и отправка кода на почту
 class LoginStep1View(APIView):
@@ -81,3 +123,34 @@ class LoginStep2View(APIView):
 class GetCsrfTokenView(APIView):
     def get(self, request):
         return JsonResponse({'csrfToken': get_token(request)})
+
+
+
+
+
+
+
+# API для создания менеджеров (только для Админа)
+class CreateUserView(APIView):
+    permission_classes = [IsAdminUser] # Только is_staff=True (наш Админ)
+
+    def post(self, request):
+        username = request.data.get('username')
+        password = request.data.get('password')
+        email = request.data.get('email')
+        role = request.data.get('role', 'manager')
+
+        # Проверка на существование
+        if User.objects.filter(username=username).exists():
+            return Response({"error": "Пользователь с таким логином уже существует"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if len(password) < 6:
+            return Response({"error": "Пароль должен быть не менее 6 символов"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.create_user(username=username, email=email, password=password)
+            user.role = role
+            user.save()
+            return Response({"message": "Пользователь успешно создан"}, status=status.HTTP_201_CREATED)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

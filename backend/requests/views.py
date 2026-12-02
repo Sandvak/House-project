@@ -10,11 +10,17 @@ from .models import Lead, Visit
 from .serializers import LeadSerializer
 from .serializers import LeadAdminSerializer
 from rest_framework.permissions import BasePermission, IsAuthenticated
+from django.utils import timezone
+from datetime import timedelta
+from houses.models import House
+from .models import Visit
+import csv
+from django.http import HttpResponse
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
 
 
 
-
-from rest_framework.permissions import BasePermission, IsAuthenticated
 
 # Кастомное правило доступа к заявкам
 class IsManagerOrAdmin(BasePermission):
@@ -69,3 +75,62 @@ class LeadAdminViewSet(viewsets.ModelViewSet):
         lead.save()
         
         return Response({"message": "Встреча назначена", "meeting_at": lead.meeting_at})
+
+
+
+
+class DashboardStatsView(APIView):
+    from rest_framework.permissions import IsAuthenticated
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        now = timezone.now()
+        return Response({
+            "total_houses": House.objects.count(),
+            "total_leads": Lead.objects.count(),
+            "visits_day": Visit.objects.filter(created_at__gte=now - timedelta(days=1)).count(),
+            "visits_week": Visit.objects.filter(created_at__gte=now - timedelta(days=7)).count(),
+            "visits_month": Visit.objects.filter(created_at__gte=now - timedelta(days=30)).count()
+        })
+
+
+
+class ExportLeadsCSVView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        # Создаем HTTP-ответ с правильным заголовком для скачивания файла
+        response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+        response['Content-Disposition'] = 'attachment; filename="leads_export.csv"'
+
+        # Создаем писатель CSV
+        writer = csv.writer(response, delimiter=';') # Точка с запятой, чтобы Excel правильно открыл русские буквы
+
+        # Пишем заголовки таблицы
+        writer.writerow(['ID', 'Дата', 'Имя', 'Телефон', 'Email', 'Тип', 'Статус', 'Комментарий', 'Дата встречи'])
+
+        # Берем все заявки из базы
+        leads = Lead.objects.all().order_by('-created_at')
+
+        for lead in leads:
+            # Переводим статусы и типы на русский для Excel
+            status_ru = dict(Lead.STATUS_CHOICES).get(lead.status, lead.status)
+            type_ru = dict(Lead.TYPE_CHOICES).get(lead.type, lead.type)
+            
+            # Форматируем даты
+            created = lead.created_at.strftime('%d.%m.%Y %H:%M') if lead.created_at else ''
+            meeting = lead.meeting_at.strftime('%d.%m.%Y %H:%M') if lead.meeting_at else ''
+
+            writer.writerow([
+                lead.id,
+                created,
+                lead.name,
+                lead.phone,
+                lead.email or '',
+                type_ru,
+                status_ru,
+                lead.comment or '',
+                meeting
+            ])
+
+        return response
