@@ -164,11 +164,7 @@
               <span>Я принимаю <a href="page/consent.html">условия обработки данных</a>
               </span>
             </label>
-                        <!-- ВОТ СЮДА ВСТАВЛЯЕМ КАПЧУ -->
-            <!-- Не забудь заменить ВАШ_КЛЮЧ_САЙТА на ключ из Google! -->
             <div class="g-recaptcha" data-sitekey="6LcC5DUuAAAAAG6Ga0ik3XAFYunSvdibjkayFHo7" style="margin-bottom: 15px;"></div>
-            
-            
             <button class="button" type="submit">Отправить заявку</button>
             <p role="status" class="form-status"></p>
           </form>
@@ -185,12 +181,8 @@
         </div>
       </section>
     </main>
-    <aside class="cookie-notice" hidden aria-label="Статистика посещений">
-  <div class="container"><p>Разрешить анонимную статистику посещений?</p>
-  <button type="button" class="text-link" data-cookie-choice="yes">Разрешить</button>
-  <button type="button" class="text-link" data-cookie-choice="no">Отклонить</button></div>
-</aside>
-<footer class="site-footer">
+    
+    <footer class="site-footer">
       <div class="container">
         <div class="foot-row">
           <a class="brand" href="index.html" aria-label="Mega House — на главную">
@@ -207,88 +199,142 @@
           <a href="page/privacy.html">Конфиденциальность</a>
           <a href="page/consent.html">Обработка данных</a>
           <a href="panel/login.html">Для команды</a>
-          <button class="text-link" data-cookie-settings>Настройки cookie</button>
         </div>
       </div>
-      <dialog id="cookie-settings">
-        <h2>Настройки статистики</h2>
-        <p>Разрешить анонимный подсчёт посещений на локальном сервере? Выбор сохранится в этом браузере.</p>
-        <form method="dialog">
-          <button class="button" value="yes">Разрешить</button>
-          <button class="button secondary" value="no">Отклонить</button>
-        </form>
-      </dialog>
     </footer>
+
+    <!-- ВСПЛЫВАЮЩЕЕ ОКНО С КУКИСАМИ -->
+    <dialog id="cookie-popup" style="max-width: 450px; width: 90%; border: none; border-radius: 12px; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); font-family: sans-serif;">
+        <h3 style="margin-top: 0; color: #172c28; font-size: 22px;">Мы заботимся о вашей конфиденциальности</h3>
+        <p style="color: #555; font-size: 15px; line-height: 1.5; margin-bottom: 20px;">
+            Мы используем файлы cookie для анализа трафика и улучшения работы сайта. Вы можете разрешить или отклонить их сбор.
+        </p>
+        <div style="display: flex; gap: 10px;">
+            <button class="button" id="cookie-yes" style="flex: 1; padding: 12px; background: #172c28; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Разрешить</button>
+            <button class="button secondary" id="cookie-no" style="flex: 1; padding: 12px; background: #eee; color: #333; border: 1px solid #ccc; border-radius: 6px; cursor: pointer; font-weight: bold;">Отклонить</button>
+        </div>
+    </dialog>
+
+    <!-- ЕДИНЫЙ СКРИПТ (ЗАЯВКА + КУКИ) -->
     <script>
-document.addEventListener("DOMContentLoaded", function() {
-    const form = document.querySelector('.lead-form');
-    const statusMessage = document.querySelector('.form-status'); 
-
-    if (!form) return;
-
-    form.addEventListener('submit', function(e) {
-        e.preventDefault(); // Останавливаем перезагрузку
+    document.addEventListener("DOMContentLoaded", function() {
         
-        const recaptchaToken = grecaptcha.getResponse();
-        if (!recaptchaToken) {
-            alert('Поставьте галочку "Я не робот"');
-            return;
+        // ==========================================
+        // 1. КУКИСЫ И БЕЗОПАСНАЯ СТАТИСТИКА
+        // ==========================================
+        const cookiePopup = document.getElementById('cookie-popup');
+        const cookieYes = document.getElementById('cookie-yes');
+        const cookieNo = document.getElementById('cookie-no');
+
+        async function recordVisit() {
+            try {
+                const csrfRes = await fetch('http://127.0.0.1:8000/api/auth/csrf/');
+                const csrfData = await csrfRes.json();
+                
+                await fetch('http://127.0.0.1:8000/api/visit/', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfData.csrfToken
+                    },
+                    body: '{}'
+                });
+                console.log("✅ Статистика отправлена");
+            } catch (e) { 
+                console.error("Ошибка статистики", e); 
+            }
         }
 
-        // Собираем данные из формы
-        const payload = {
-            name: form.querySelector('input[name="name"]').value,
-            phone: form.querySelector('input[name="phone"]').value,
-            email: form.querySelector('input[name="email"]').value,
-            comment: form.querySelector('textarea[name="comment"]').value,
-            type: "consult",
-            consent: form.querySelector('input[name="agree"]').checked,
-            recaptcha_token: recaptchaToken
-        };
+        try {
+            const savedChoice = localStorage.getItem('mega-house-stats');
+            if (!savedChoice) {
+                setTimeout(() => { cookiePopup.showModal(); }, 1000); 
+            } else if (savedChoice === 'yes') {
+                recordVisit();
+            }
+        } catch (e) {}
 
-        const btn = form.querySelector('button[type="submit"]');
-        if (btn.disabled) return; 
+        if (cookieYes) {
+            cookieYes.addEventListener('click', () => {
+                localStorage.setItem('mega-house-stats', 'yes');
+                recordVisit();
+                cookiePopup.close();
+            });
+        }
 
-        btn.innerText = 'Отправка...';
-        btn.disabled = true;
-        if(statusMessage) statusMessage.innerText = "";
+        if (cookieNo) {
+            cookieNo.addEventListener('click', () => {
+                localStorage.setItem('mega-house-stats', 'no');
+                cookiePopup.close();
+            });
+        }
 
-        // Стучимся в Django
-        fetch('http://127.0.0.1:8000/api/leads/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        })
-        .then(res => {
-            if(res.ok) {
-                // Если код 200 или 201 - всё ок!
-                if(statusMessage) {
-                    statusMessage.style.color = "green";
-                    statusMessage.innerText = "Спасибо! Заявка отправлена.";
-                } else {
-                    alert('Спасибо! Заявка отправлена.');
+        // ==========================================
+        // 2. ОТПРАВКА ЗАЯВКИ (Форма)
+        // ==========================================
+        const form = document.querySelector('.lead-form');
+        const statusMessage = document.querySelector('.form-status'); 
+
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault(); 
+                
+                const recaptchaToken = grecaptcha.getResponse();
+                if (!recaptchaToken) {
+                    alert('Поставьте галочку "Я не робот"');
+                    return;
                 }
-                form.reset(); 
-                grecaptcha.reset(); 
-            } else {
-                // Если ошибка - показываем её
-                return res.json().then(err => { throw err; });
-            }
-        })
-        .catch(err => {
-            console.error("Ошибка:", err);
-            if(statusMessage) {
-                statusMessage.style.color = "red";
-                statusMessage.innerText = "Ошибка при отправке";
-            }
-        })
-        .finally(() => {
-            btn.innerText = 'Отправить заявку';
-            btn.disabled = false;
-        });
+
+                const payload = {
+                    name: form.querySelector('input[name="name"]').value,
+                    phone: form.querySelector('input[name="phone"]').value,
+                    email: form.querySelector('input[name="email"]').value,
+                    comment: form.querySelector('textarea[name="comment"]').value,
+                    type: "consult",
+                    consent: form.querySelector('input[name="agree"]').checked,
+                    recaptcha_token: recaptchaToken
+                };
+
+                const btn = form.querySelector('button[type="submit"]');
+                if (btn.disabled) return; 
+
+                btn.innerText = 'Отправка...';
+                btn.disabled = true;
+                if(statusMessage) statusMessage.innerText = "";
+
+                fetch('http://127.0.0.1:8000/api/leads/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                .then(res => {
+                    if(res.ok) {
+                        if(statusMessage) {
+                            statusMessage.style.color = "green";
+                            statusMessage.innerText = "Спасибо! Заявка отправлена.";
+                        } else {
+                            alert('Спасибо! Заявка отправлена.');
+                        }
+                        form.reset(); 
+                        grecaptcha.reset(); 
+                    } else {
+                        return res.json().then(err => { throw err; });
+                    }
+                })
+                .catch(err => {
+                    console.error("Ошибка:", err);
+                    if(statusMessage) {
+                        statusMessage.style.color = "red";
+                        statusMessage.innerText = "Ошибка при отправке";
+                    }
+                })
+                .finally(() => {
+                    btn.innerText = 'Отправить заявку';
+                    btn.disabled = false;
+                });
+            });
+        }
     });
-});
-</script>
-</script>
+    </script>
   </body>
 </html>
