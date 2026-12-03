@@ -15,6 +15,25 @@ load_dotenv(BASE_DIR / '.env')
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-default-key-if-env-fails')
 DEBUG = os.getenv('DEBUG', 'False') == 'True'
+if not DEBUG:
+    # 1. Принудительный HTTPS (ТЗ п. 6)
+    SECURE_SSL_REDIRECT = True
+    
+    # 2. Защита куки (передаются только по HTTPS)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    
+    # 3. Защита от кликджекинга (нельзя встроить сайт в iframe)
+    X_FRAME_OPTIONS = 'DENY'
+    
+    # 4. Безопасность браузера (защита от XSS)
+    SECURE_BROWSER_XSS_FILTER = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    
+    # 5. HSTS (говорит браузеру всегда использовать только HTTPS)
+    SECURE_HSTS_SECONDS = 31536000 # 1 год
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
 
 # Разрешенные хосты
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
@@ -41,6 +60,7 @@ INSTALLED_APPS = [
     'users',
     'houses',
     'requests.apps.RequestsConfig',
+    'QA',
 ]
 
 MIDDLEWARE = [
@@ -159,6 +179,14 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
     ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle'
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '60/min',  # Анонимный пользователь может сделать 60 запросов в минуту (хватит для просмотра каталога)
+        'user': '200/min',
+    }
 }
 
 # Пока пишем письма в консоль (терминал), а не на реальную почту

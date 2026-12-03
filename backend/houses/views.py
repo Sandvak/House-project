@@ -33,10 +33,13 @@ class ContentAPIView(APIView):
 class HouseFilter(filters.FilterSet):
     price_min = filters.NumberFilter(field_name="price", lookup_expr='gte')
     price_max = filters.NumberFilter(field_name="price", lookup_expr='lte')
+    rooms = filters.NumberFilter(field_name="rooms", lookup_expr='exact')
+
+
     
     class Meta:
         model = House
-        fields = ['house_type', 'status', 'rooms', 'price_min', 'price_max']
+        fields = ['house_type', 'status', 'price_min', 'price_max']
 
 class HouseViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = House.objects.filter(status='sale').order_by('-created_at') 

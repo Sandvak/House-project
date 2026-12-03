@@ -61,6 +61,17 @@
 </div>
 
 <script>
+
+    function escapeHTML(str) {
+    return str.replace(/[&<>'"]/g, 
+        tag => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            "'": '&#39;',
+            '"': '&quot;'
+        }[tag]));
+}
     const token = localStorage.getItem('admin_token');
     const userRole = localStorage.getItem('admin_role');
 
@@ -168,11 +179,12 @@
 
                 tr.innerHTML = `
                     <td>#${lead.id}</td>
-                    <td>${lead.name}</td>
-                    <td>${lead.phone}</td>
-                    <td>${emailText}</td>
+                    <td>${escapeHTML(lead.name)}</td>      
+                    <td>${escapeHTML(lead.phone)}</td>    
+                    <td>${escapeHTML(emailText)}</td>      
                     <td>${typeRu}</td> 
                     <td>${dateStr}</td>
+                    
                     <td>
                         <select onchange="changeStatus(${lead.id}, this.value)" style="padding: 5px; border-radius: 4px;">
                             ${statusOptions}
